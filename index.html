@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ГО: сигналы и действия</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        body {
+            background: #1A1A2E;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .game-container {
+            width: 1920px;
+            max-width: 100%;
+            background: #1A1A2E;
+            border-radius: 32px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+            position: relative;
+        }
+        /* Header со счётом, ошибками, таймером */
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #16213E;
+            padding: 20px 30px;
+            border-radius: 20px;
+            margin-bottom: 30px;
+            color: #FFFFFF;
+            font-weight: bold;
+            font-size: 1.8rem;
+            box-shadow: 0 8px 0 #0F0F1F;
+        }
+        .stats-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: #1A1A2E;
+            padding: 15px 30px;
+            border-radius: 60px;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.5);
+        }
+        .stats-item span:first-child {
+            font-size: 2rem;
+        }
+        .timer {
+            background: #FFD93D;
+            color: #1A1A2E;
+            padding: 15px 40px;
+            border-radius: 60px;
+            font-family: monospace;
+            letter-spacing: 5px;
+            box-shadow: 0 0 15px #FFD93D;
+        }
+        /* Игровое поле (две колонки) */
+        .play-area {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+            position: relative;
+            min-height: 750px;
+        }
+        .column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 650px;
+        }
+        .column h2 {
+            color: #FFD93D;
+            text-align: center;
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+            text-shadow: 0 4px 0 #00000033;
+        }
+        /* Карточки */
+        .card {
+            background: #16213E;
+            border-radius: 24px;
+            padding: 25px 20px;
+            color: #FFFFFF;
+            font-size: 1.5rem;
+            font-weight: 500;
+            box-shadow: 0 10px 0 #0D0D1A, 0 5px 20px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            cursor: grab;
+            touch-action: none; /* отключаем скролл при касании */
+            min-height: 120px;
+            word-break: break-word;
+            position: relative;
+            z-index: 5;
+        }
+        .card:active {
+            cursor: grabbing;
+            transform: scale(1.02);
+            box-shadow: 0 5px 0 #0D0D1A, 0 10px 30px #FFD93D66;
+        }
+        .card.matched {
+            background: #1A4F2E;
+            border: 2px solid #6BCB77;
+            cursor: default;
+            opacity: 0.9;
+            box-shadow: 0 0 20px #6BCB77;
+            pointer-events: none;
+            transform: scale(0.98);
+        }
+        .card.error-flash {
+            animation: errorShake 0.3s ease;
+            background-color: #FF6B6B !important;
+        }
+        @keyframes errorShake {
+            0%,100% { transform: translateX(0); }
+            20% { transform: translateX(-15px); }
+            40% { transform: translateX(15px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+        .card.success-flash {
+            animation: successPulse 0.3s ease;
+        }
+        @keyframes successPulse {
+            0% { box-shadow: 0 0 0 0 #6BCB77; }
+            70% { box-shadow: 0 0 0 25px rgba(107, 203, 119, 0); }
+        }
+        /* SVG для линий */
+        .lines-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .lines-svg path {
+            stroke-width: 6;
+            stroke-linecap: round;
+            fill: none;
+            filter: drop-shadow(0 4px 4px rgba(0,0,0,0.5));
+        }
+        .temp-line {
+            stroke: #FFD93D;
+            stroke-dasharray: 10 10;
+        }
+        .permanent-line {
+            stroke: #6BCB77;
+        }
+        /* Финальный экран */
+        .final-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(26,26,46,0.98);
+            backdrop-filter: blur(15px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            color: white;
+            font-size: 2rem;
+            flex-direction: column;
+            gap: 40px;
+        }
+        .final-content {
+            background: #16213E;
+            padding: 60px 100px;
+            border-radius: 70px;
+            box-shadow: 0 30px 0 #0D0D1A;
+            text-align: center;
+        }
+        .final-stars {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+        .final-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px 60px;
+            margin: 40px 0;
+        }
+        .restart-btn {
+            background: #FFD93D;
+            border: none;
+            color: #1A1A2E;
+            font-size: 2.2rem;
+            font-weight: bold;
+            padding: 25px 70px;
+            border-radius: 70px;
+            cursor: pointer;
+            box-shadow: 0 10px 0 #B38F2A;
+            transition: 0.1s;
+            margin-top: 30px;
+        }
+        .restart-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 5px 0 #B38F2A;
+        }
+        .badge-container {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        .badge {
+            background: #FFD93D;
+            color: #1A1A2E;
+            font-size: 2rem;
+            padding: 15px 25px;
+            border-radius: 60px;
+            font-weight: bold;
+        }
+        .hidden {
+            display: none;
+        }
+        .message-popup {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #16213E;
+            color: white;
+            padding: 20px 40px;
+            border-radius: 60px;
+            font-size: 2rem;
+            font-weight: bold;
+            box-shadow: 0 10px 0 #0D0D1A;
+            z-index: 2000;
+            transition: opacity 0.2s;
+        }
+    </style>
+</head>
+<body>
+<div class="game-container" id="gameContainer">
+    <div class="stats">
+        <div class="stats-item"><span>✅</span> <span id="correctCounter">0/12</span></div>
+        <div class="stats-item"><span>❌</span> <span id="errorCounter">0</span></div>
+        <div class="stats-item"><span>🏆</span> <span id="scoreDisplay">0</span></div>
+        <div class="timer" id="timerDisplay">7:00</div>
+    </div>
+
+    <div class="play-area" id="playArea">
+        <div class="column" id="leftColumn">
+            <h2>🔔 СИГНАЛ / СИТУАЦИЯ</h2>
+            <div id="leftCards" class="cards-container"></div>
+        </div>
+        <div class="column" id="rightColumn">
+            <h2>⚡ ДЕЙСТВИЯ</h2>
+            <div id="rightCards" class="cards-container"></div>
+        </div>
+        <svg class="lines-svg" id="linesSvg"></svg>
+    </div>
+</div>
+
+<!-- Всплывающие подсказки -->
+<div id="messagePopup" class="message-popup hidden">✅ ПРАВИЛЬНО!</div>
+
+<script>
+(function() {
+    // ----- ДАННЫЕ ИЗ PDF (12 пар) -----
+    const PAIRS = [
+        { left: "🚨 Сирена + прерывистые гудки", right: "Сигнал «ВНИМАНИЕ ВСЕМ!»" },
+        { left: "📻 Радиоприёмник", right: "Включить и прослушать сообщение о ситуации" },
+        { left: "📺 Телевизор", right: "Включить и прослушать сообщение о порядке действий" },
+        { left: "🪟 Окна + двери", right: "Закрыть плотно при угрозе атаки" },
+        { left: "💧 Мокрая ткань", right: "Закрыть щели вокруг дверей и вентиляции (хим. опасность)" },
+        { left: "🎒 Документы + аптечка", right: "Взять с собой при эвакуации (радиационная опасность)" },
+        { left: "🏠 Подвал + метро", right: "Укрыться в защитном сооружении (радиационная опасность)" },
+        { left: "⚡ Свет + газ + вода", right: "Отключить перед эвакуацией (угроза атаки)" },
+        { left: "🏢 Нахождение в здании", right: "Спуститься в защитное сооружение/подвал/паркинг" },
+        { left: "🚶 На улице/в транспорте", right: "Не оставаться на открытом месте, найти укрытие" },
+        { left: "🕳️ Нет укрытия рядом", right: "Лечь в углубление/выступ, использовать бетонные конструкции" },
+        { left: "💣 После атаки", right: "Не поднимать неразорвавшиеся боеприпасы и незнакомые предметы" }
+    ];
+
+    // ----- СОСТОЯНИЕ ИГРЫ -----
+    let leftCards = [];          // массив объектов { pairId, element, used }
+    let rightCards = [];
+    let matches = [];            // массив соединённых пар { leftElem, rightElem, leftId, rightId }
+    let activeDrags = new Map(); // touchId -> { startCard, startSide, startPairId, startCenter, currentX, currentY }
+    let correctCount = 0;
+    let errors = 0;
+    let score = 0;
+    let timeLeft = 420; // 7:00
+    let timerInterval = null;
+    let gameFinished = false;
+    let multitouchUsed = false;   // для бейджа Командир (было >1 касания одновременно)
+    let bestScore = localStorage.getItem('go_bestScore') ? parseInt(localStorage.getItem('go_bestScore')) : 0;
+    let bestTime = localStorage.getItem('go_bestTime') ? parseInt(localStorage.getItem('go_bestTime')) : Infinity;
+
+    // DOM элементы
+    const leftCol = document.getElementById('leftCards');
+    const rightCol = document.getElementById('rightCards');
+    const correctSpan = document.getElementById('correctCounter');
+    const errorSpan = document.getElementById('errorCounter');
+    const scoreSpan = document.getElementById('scoreDisplay');
+    const timerSpan = document.getElementById('timerDisplay');
+    const svg = document.getElementById('linesSvg');
+    const playArea = document.getElementById('playArea');
+    const msgPopup = document.getElementById('messagePopup');
+
+    // Звуки через Web Audio API
+    let audioCtx = null;
+    function initAudio() {
+        if (audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    function playSound(type) {
+        try {
+            initAudio();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            if (type === 'success') {
+                osc.frequency.value = 880;
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } else {
+                osc.frequency.value = 220;
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.4);
+            }
+        } catch (e) {
+            console.log('Audio error:', e);
+        }
+    }
+
+    // ---- Перемешивание (алгоритм Фишера-Йетса) ----
+    function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    // ---- Инициализация/перезапуск ----
+    function initGame() {
+        // Остановить таймер
+        if (timerInterval) clearInterval(timerInterval);
+        gameFinished = false;
+        // Сброс переменных
+        correctCount = 0;
+        errors = 0;
+        score = 0;
+        timeLeft = 420;
+        matches = [];
+        activeDrags.clear();
+        multitouchUsed = false;
+        updateStats();
+
+        // Создаём перемешанные индексы пар
+        let leftIndices = Array.from({ length: PAIRS.length }, (_, i) => i);
+        let rightIndices = Array.from({ length: PAIRS.length }, (_, i) => i);
+        leftIndices = shuffleArray(leftIndices);
+        rightIndices = shuffleArray(rightIndices);
+
+        // Очищаем колонки
+        leftCol.innerHTML = '';
+        rightCol.innerHTML = '';
+        leftCards = [];
+        rightCards = [];
+
+        // Создаём карточки слева
+        leftIndices.forEach(pairId => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.setAttribute('data-pairid', pairId);
+            card.setAttribute('data-side', 'left');
+            card.setAttribute('data-used', 'false');
+            card.innerHTML = PAIRS[pairId].left;
+            leftCol.appendChild(card);
+            leftCards.push({ pairId, element: card, used: false });
+        });
+
+        // Создаём карточки справа
+        rightIndices.forEach(pairId => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.setAttribute('data-pairid', pairId);
+            card.setAttribute('data-side', 'right');
+            card.setAttribute('data-used', 'false');
+            card.innerHTML = PAIRS[pairId].right;
+            rightCol.appendChild(card);
+            rightCards.push({ pairId, element: card, used: false });
+        });
+
+        // Отрисовываем линии (чисто)
+        redrawLines();
+
+        // Таймер
+        timerInterval = setInterval(() => {
+            if (gameFinished) return;
+            timeLeft--;
+            if (timeLeft <= 0) {
+                timeLeft = 0;
+                finishGame();
+            }
+            updateTimerDisplay();
+        }, 1000);
+
+        // Добавляем обработчики событий
+        attachEvents();
+    }
+
+    // ---- Обновление интерфейса ----
+    function updateStats() {
+        correctSpan.innerText = `${correctCount}/${PAIRS.length}`;
+        errorSpan.innerText = errors;
+        scoreSpan.innerText = score;
+    }
+    function updateTimerDisplay() {
+        const mins = Math.floor(timeLeft / 60);
+        const secs = timeLeft % 60;
+        timerSpan.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+    }
+
+    // ---- Проверка завершения ----
+    function checkGameComplete() {
+        if (correctCount === PAIRS.length && !gameFinished) {
+            finishGame();
+        }
+    }
+
+    // ---- Завершение игры - финальный экран с бейджами и рекордами ----
+    function finishGame() {
+        if (gameFinished) return;
+        gameFinished = true;
+        clearInterval(timerInterval);
+
+        // Расчёт бонуса за скорость
+        const timeSpent = 420 - timeLeft; // сколько секунд потрачено
+        const speedBonus = Math.max(0, 420 - timeSpent); // (420 - время_в_секундах) очков
+        let finalScore = score + speedBonus;
+        // Штрафы уже учтены в score, просто добавляем бонус
+        if (finalScore < 0) finalScore = 0;
+
+        // Определяем медаль по ошибкам и времени
+        let medal = '🥉 Бронза';
+        let medalPoints = 50;
+        if (errors === 0 && timeSpent < 180) {
+            medal = '🥇 Золото';
+            medalPoints = 100;
+        } else if (errors <= 3 && timeSpent < 300) {
+            medal = '🥈 Серебро';
+            medalPoints = 75;
+        } else {
+            medal = '🥉 Бронза';
+            medalPoints = 50;
+        }
+        finalScore += medalPoints;
+
+        // Бейджи
+        let badges = [];
+        if (timeSpent < 180) badges.push('⚡ Молния');
+        if (errors === 0) badges.push('🎯 Снайпер');
+        if (errors === 0 && correctCount === PAIRS.length) badges.push('🧠 Эксперт'); // если ни одной ошибки
+        if (multitouchUsed) badges.push('👥 Командир');
+
+        // Рекорды
+        if (finalScore > bestScore) {
+            bestScore = finalScore;
+            localStorage.setItem('go_bestScore', bestScore);
+        }
+        if (timeSpent < bestTime) {
+            bestTime = timeSpent;
+            localStorage.setItem('go_bestTime', bestTime);
+        }
+
+        // Отображаем финальный экран
+        const finalDiv = document.createElement('div');
+        finalDiv.className = 'final-screen';
+        finalDiv.innerHTML = `
+            <div class="final-content">
+                <div class="final-stars">${medal.split(' ')[0]}</div>
+                <div style="font-size:3rem; margin-bottom:30px;">${medal}</div>
+                <div class="final-stats">
+                    <div>✅ Правильно: ${correctCount}/12</div>
+                    <div>❌ Ошибок: ${errors}</div>
+                    <div>⏱️ Время: ${Math.floor(timeSpent/60)}:${(timeSpent%60).toString().padStart(2,'0')}</div>
+                    <div>🏆 Очки: ${finalScore}</div>
+                </div>
+                <div class="badge-container">
+                    ${badges.map(b => `<div class="badge">${b}</div>`).join('')}
+                </div>
+                <div style="margin-top:20px; color:#FFD93D;">🏆 Рекорд: ${bestScore} ⏱️ Лучшее время: ${Math.floor(bestTime/60)}:${(bestTime%60).toString().padStart(2,'0')}</div>
+                <button class="restart-btn" id="restartBtn">🔄 Новая игра</button>
+            </div>
+        `;
+        document.body.appendChild(finalDiv);
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            finalDiv.remove();
+            initGame();
+        });
+    }
+
+    // ---- Получение координат центра элемента относительно playArea ----
+    function getElementCenter(el) {
+        const rect = el.getBoundingClientRect();
+        const containerRect = playArea.getBoundingClientRect();
+        return {
+            x: rect.left + rect.width / 2 - containerRect.left,
+            y: rect.top + rect.height / 2 - containerRect.top
+        };
+    }
+
+    // ---- Отрисовка всех линий (постоянные + временные) ----
+    function redrawLines() {
+        let paths = [];
+        // Постоянные линии
+        matches.forEach(m => {
+            if (m.leftElem && m.rightElem && m.leftElem.isConnected && m.rightElem.isConnected) {
+                const c1 = getElementCenter(m.leftElem);
+                const c2 = getElementCenter(m.rightElem);
+                paths.push(`<path d="M ${c1.x},${c1.y} L ${c2.x},${c2.y}" class="permanent-line" stroke="#6BCB77" />`);
+            }
+        });
+        // Временные линии от активных драгов
+        activeDrags.forEach(drag => {
+            if (drag.startCard && drag.startCard.isConnected) {
+                const start = getElementCenter(drag.startCard);
+                paths.push(`<path d="M ${start.x},${start.y} L ${drag.currentX},${drag.currentY}" class="temp-line" stroke="#FFD93D" stroke-dasharray="10 10" />`);
+            }
+        });
+        svg.innerHTML = paths.join('');
+    }
+
+    // ---- Анимация всплывающего сообщения ----
+    function showMessage(text, isSuccess) {
+        msgPopup.innerText = text;
+        msgPopup.style.background = isSuccess ? '#6BCB77' : '#FF6B6B';
+        msgPopup.classList.remove('hidden');
+        setTimeout(() => msgPopup.classList.add('hidden'), 1000);
+    }
+
+    // ---- Обработка правильного соединения ----
+    function handleCorrectMatch(leftCard, rightCard, leftPairId, rightPairId) {
+        // Помечаем использованными
+        leftCard.setAttribute('data-used', 'true');
+        rightCard.setAttribute('data-used', 'true');
+        leftCard.classList.add('matched');
+        rightCard.classList.add('matched');
+        leftCards.find(c => c.element === leftCard).used = true;
+        rightCards.find(c => c.element === rightCard).used = true;
+
+        // Добавляем в постоянные соединения
+        matches.push({ leftElem: leftCard, rightElem: rightCard, leftId: leftPairId, rightId: rightPairId });
+
+        // Увеличиваем счёт
+        correctCount++;
+        score += 10;
+        updateStats();
+
+        // Анимация и звук
+        leftCard.classList.add('success-flash');
+        rightCard.classList.add('success-flash');
+        setTimeout(() => {
+            leftCard.classList.remove('success-flash');
+            rightCard.classList.remove('success-flash');
+        }, 300);
+        playSound('success');
+        showMessage('✅ ПРАВИЛЬНО!', true);
+
+        // Проверка завершения
+        checkGameComplete();
+        redrawLines();
+    }
+
+    // ---- Обработка ошибки соединения ----
+    function handleWrongMatch(cardA, cardB) {
+        errors++;
+        score = Math.max(0, score - 5);
+        updateStats();
+
+        [cardA, cardB].forEach(c => {
+            if (c) {
+                c.classList.add('error-flash');
+                setTimeout(() => c.classList.remove('error-flash'), 300);
+            }
+        });
+        playSound('error');
+        showMessage('❌ ПОПРОБУЙТЕ ЕЩЁ', false);
+        redrawLines();
+    }
+
+    // ---- Завершение драга (touch / mouse) ----
+    function endDrag(touchId, clientX, clientY) {
+        const drag = activeDrags.get(touchId);
+        if (!drag) return;
+
+        const startCard = drag.startCard;
+        const startSide = drag.startSide;
+        const startPairId = drag.startPairId;
+
+        // Определяем элемент под точкой отпускания
+        const elemUnder = document.elementFromPoint(clientX, clientY);
+        const targetCard = elemUnder?.closest('.card:not(.matched)'); // только неиспользованные
+
+        if (targetCard && targetCard !== startCard) {
+            const targetSide = targetCard.getAttribute('data-side');
+            const targetPairId = parseInt(targetCard.getAttribute('data-pairid'));
+
+            // Проверка: разные стороны и целевая не использована (уже проверили через .matched)
+            if (startSide !== targetSide) {
+                // Проверяем, что пара совпадает (pairId одинаковый)
+                if (startPairId === targetPairId) {
+                    // Убедимся, что обе карточки не использованы (ещё раз)
+                    if (!startCard.classList.contains('matched') && !targetCard.classList.contains('matched')) {
+                        handleCorrectMatch(
+                            startSide === 'left' ? startCard : targetCard,
+                            startSide === 'left' ? targetCard : startCard,
+                            startPairId, targetPairId
+                        );
+                    } else {
+                        // одна уже использована (редкий случай)
+                        handleWrongMatch(startCard, targetCard);
+                    }
+                } else {
+                    handleWrongMatch(startCard, targetCard);
+                }
+            } else {
+                handleWrongMatch(startCard, targetCard);
+            }
+        } else {
+            // отпустили не на карточке -> просто убираем линию, без штрафа
+        }
+
+        // Удаляем драг
+        activeDrags.delete(touchId);
+        redrawLines();
+    }
+
+    // ---- Начало драга ----
+    function startDrag(event, touchId, clientX, clientY, startCard) {
+        // Если карточка уже использована — игнор
+        if (startCard.classList.contains('matched')) return;
+
+        // Для мультитач: если активных драгов станет больше 1, ставим флаг
+        if (activeDrags.size > 0) multitouchUsed = true;
+
+        const side = startCard.getAttribute('data-side');
+        const pairId = parseInt(startCard.getAttribute('data-pairid'));
+        const center = getElementCenter(startCard);
+
+        activeDrags.set(touchId, {
+            startCard,
+            startSide: side,
+            startPairId: pairId,
+            startCenter: center,
+            currentX: clientX - playArea.getBoundingClientRect().left,
+            currentY: clientY - playArea.getBoundingClientRect().top
+        });
+
+        // Захватываем указатель (для мыши)
+        if (event instanceof MouseEvent) {
+            startCard.setPointerCapture(event.pointerId);
+        }
+
+        redrawLines();
+    }
+
+    // ---- Обновление позиции драга ----
+    function updateDrag(touchId, clientX, clientY) {
+        const drag = activeDrags.get(touchId);
+        if (!drag) return;
+        const containerRect = playArea.getBoundingClientRect();
+        drag.currentX = clientX - containerRect.left;
+        drag.currentY = clientY - containerRect.top;
+        redrawLines();
+    }
+
+    // ---- Обработчики событий ----
+    function attachEvents() {
+        const cards = document.querySelectorAll('.card:not(.matched)');
+
+        // Mouse events
+        cards.forEach(card => {
+            card.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                startDrag(e, 'mouse', e.clientX, e.clientY, card);
+            });
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (activeDrags.has('mouse')) {
+                e.preventDefault();
+                updateDrag('mouse', e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (activeDrags.has('mouse')) {
+                e.preventDefault();
+                endDrag('mouse', e.clientX, e.clientY);
+            }
+        });
+
+        // Touch events
+        cards.forEach(card => {
+            card.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                for (let i = 0; i < e.touches.length; i++) {
+                    const touch = e.touches[i];
+                    startDrag(e, touch.identifier, touch.clientX, touch.clientY, card);
+                }
+            }, { passive: false });
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.touches.length; i++) {
+                const touch = e.touches[i];
+                if (activeDrags.has(touch.identifier)) {
+                    updateDrag(touch.identifier, touch.clientX, touch.clientY);
+                }
+            }
+        }, { passive: false });
+
+        window.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                if (activeDrags.has(touch.identifier)) {
+                    endDrag(touch.identifier, touch.clientX, touch.clientY);
+                }
+            }
+        });
+
+        window.addEventListener('touchcancel', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                activeDrags.delete(touch.identifier);
+            }
+            redrawLines();
+        });
+
+        // Блокировка контекстного меню
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    // Старт
+    initGame();
+
+    // Обновление линий при ресайзе (чтобы линии пересчитались)
+    window.addEventListener('resize', () => redrawLines());
+    // Дополнительно обновляем линии после любых изменений (например, после соединения)
+    // redrawLines вызывается в нужных местах
+})();
+</script>
+</body>
+</html>
